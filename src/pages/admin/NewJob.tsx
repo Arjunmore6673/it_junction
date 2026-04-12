@@ -77,7 +77,10 @@ export default function NewJob() {
                 });
             }
 
-            // 2. Create job with all new fields
+            // 2. Create job — strip dataUrl from photos before writing to Firestore.
+            //    Firestore has a 1 MB document limit; base64 image strings easily
+            //    exceed that. Store only lightweight metadata here; use Firebase
+            //    Storage for the actual image bytes in a future improvement.
             const newJob = await FirestoreService.createRepairJob({
                 customerId: customer.id,
                 deviceType: data.deviceType,
@@ -92,7 +95,9 @@ export default function NewJob() {
                 estimatedDeliveryDays: Number(data.estimatedDeliveryDays) || undefined,
                 photos: photos.map(p => ({
                     id: p.id,
-                    dataUrl: p.dataUrl,
+                    // Omit dataUrl — it's too large for a Firestore document.
+                    // The in-memory preview still works for the current session.
+                    dataUrl: '',
                     label: p.label,
                     source: p.source,
                 })),
@@ -108,8 +113,10 @@ export default function NewJob() {
             window.location.href = waLink;
 
             navigate('/admin/customers');
-        } catch {
-            alert('Failed to create job. Check your connection and try again.');
+        } catch (err) {
+            console.error('Failed to create job:', err);
+            const detail = err instanceof Error ? err.message : String(err);
+            alert(`Failed to create job. Check your connection and try again.\n\nDetails: ${detail}`);
         } finally {
             setIsSubmitting(false);
         }
