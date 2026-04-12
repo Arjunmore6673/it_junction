@@ -6,6 +6,22 @@ import { db } from './config';
 import type { Customer, RepairJob, StaffUser } from '../types';
 
 // ── helpers ─────────────────────────────────────────────────────────────────
+
+/**
+ * Returns the canonical 10-digit form of a mobile number AND its alternate
+ * with a leading 0, so callers can query Firestore with both variants.
+ *
+ * Examples:
+ *   "09876543210" → ["9876543210", "09876543210"]
+ *   "9876543210"  → ["9876543210", "09876543210"]
+ */
+export function mobileForms(mobile: string): [string, string] {
+    const trimmed = mobile.trim();
+    const digits10 = trimmed.startsWith('0') ? trimmed.slice(1) : trimmed;
+    const digits11 = '0' + digits10;
+    return [digits10, digits11];
+}
+
 const toIso = (val: unknown): string => {
     if (!val) return new Date().toISOString();
     if (val instanceof Timestamp) return val.toDate().toISOString();
@@ -46,7 +62,10 @@ export const FirestoreService = {
 
     // ── Customers ──────────────────────────────────────────────────────────────
     async getCustomerByMobile(mobile: string): Promise<Customer | null> {
-        const q = query(collection(db, 'customers'), where('mobile', '==', mobile));
+        // Query both "9876543210" and "09876543210" so the result is found
+        // regardless of whether the number was saved with or without a leading 0.
+        const variants = mobileForms(mobile);
+        const q = query(collection(db, 'customers'), where('mobile', 'in', variants));
         const snap = await getDocs(q);
         if (snap.empty) return null;
         const d = snap.docs[0];

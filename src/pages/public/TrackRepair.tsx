@@ -12,8 +12,14 @@ export default function TrackRepair() {
 
     const handleSearch = async (e: React.FormEvent) => {
         e.preventDefault();
-        if (!mobile || mobile.length < 10) {
-            setError('Please enter a valid mobile number');
+
+        // Normalize: trim whitespace; strip exactly one leading 0 for validation
+        // (e.g. "09876543210" → core "9876543210", still 10 digits).
+        const trimmed = mobile.trim();
+        const core = trimmed.startsWith('0') ? trimmed.slice(1) : trimmed;
+
+        if (core.length < 10) {
+            setError('Please enter a valid 10-digit mobile number');
             return;
         }
 
@@ -22,7 +28,8 @@ export default function TrackRepair() {
         setSearched(true);
 
         try {
-            const result = await FirestoreService.getJobStatusByMobile(mobile);
+            // Pass trimmed value — firestoreService tries both 10- and 11-digit forms.
+            const result = await FirestoreService.getJobStatusByMobile(trimmed);
             if (result) {
                 setJob(result);
             } else {
