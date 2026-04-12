@@ -20,29 +20,51 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
     useEffect(() => {
         const unsub = onAuthStateChanged(auth, async (firebaseUser) => {
-            if (firebaseUser) {
+            if (!firebaseUser) {
+                setUser(null);
+                setIsLoading(false);
+                return;
+            }
+
+            // Build a fallback user from the Firebase Auth object first so we
+            // always have something to set even if Firestore is unreachable.
+            const fallbackUser: User = {
+                id: firebaseUser.uid,
+                email: firebaseUser.email ?? '',
+                role: 'admin',
+                name: firebaseUser.displayName ?? (firebaseUser.email?.split('@')[0] ?? 'Admin'),
+            };
+
+            try {
                 let profile = await FirestoreService.getUserProfile(firebaseUser.uid);
+
                 // Bootstrap: first login with no Firestore profile → create admin profile
                 if (!profile) {
                     const defaultProfile = {
-                        name: firebaseUser.displayName ?? (firebaseUser.email?.split('@')[0] ?? 'Admin'),
-                        email: firebaseUser.email ?? '',
+                        name: fallbackUser.name,
+                        email: fallbackUser.email,
                         role: 'admin' as const,
                         createdAt: new Date().toISOString(),
                     };
                     await FirestoreService.createStaffProfile(firebaseUser.uid, defaultProfile);
                     profile = { uid: firebaseUser.uid, ...defaultProfile };
                 }
+
                 setUser({
                     id: firebaseUser.uid,
                     email: firebaseUser.email ?? '',
                     role: profile.role,
                     name: profile.name,
                 });
-            } else {
-                setUser(null);
+            } catch (err) {
+                // Firestore read failed (e.g. security rules). The Firebase Auth
+                // sign-in still succeeded, so fall back to the auth object data
+                // so the user isn't stuck on the login page.
+                console.error('Auth state – Firestore profile fetch failed, using fallback:', err);
+                setUser(fallbackUser);
+            } finally {
+                setIsLoading(false);
             }
-            setIsLoading(false);
         });
         return () => unsub();
     }, []);

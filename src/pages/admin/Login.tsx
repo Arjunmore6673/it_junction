@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { useNavigate, useLocation } from 'react-router-dom';
+import { Navigate } from 'react-router-dom';
 import { useAuth } from '../../contexts/AuthContext';
 import { MonitorPlay, Lock, Mail, Loader2 } from 'lucide-react';
 
@@ -17,10 +17,10 @@ export default function Login() {
     const [isSubmitting, setIsSubmitting] = useState(false);
     const [error, setError] = useState('');
 
-    const { login } = useAuth();
-    const navigate = useNavigate();
-    const location = useLocation();
-    const from = location.state?.from?.pathname || '/admin';
+    const { login, user, isLoading } = useAuth();
+
+    // Already authenticated → go to admin
+    if (!isLoading && user) return <Navigate to="/admin" replace />;
 
     const handleSubmit = async (e: React.FormEvent) => {
         e.preventDefault();
@@ -29,7 +29,8 @@ export default function Login() {
         setError('');
         try {
             await login(email, password);
-            navigate(from, { replace: true });
+            // Navigation is handled automatically by ProtectedRoute once
+            // onAuthStateChanged fires and sets the user state.
         } catch (err: unknown) {
             const code = (err as { code?: string }).code ?? '';
             setError(FIREBASE_ERRORS[code] ?? 'Failed to log in. Please check your credentials.');
